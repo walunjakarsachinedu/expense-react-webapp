@@ -1,5 +1,5 @@
 import { produce } from "immer";
-import { cloneDeep, update } from "lodash";
+import { cloneDeep } from "lodash";
 import {
   Changes,
   ConflictPerson,
@@ -16,13 +16,13 @@ import useExpenseStore, {
 import { ObjectId } from "../../utils/objectid";
 import { patchProcessing } from "../../utils/PatchProcessing";
 import personUtils from "../../utils/personUtils";
+import TrackedPromise from "../../utils/TrackPromise";
 import {
   inMemoryCache,
   InMemoryCacheCategory,
 } from "../cache/InMemoryCacheApi";
 import { monthCacheApi } from "../cache/MonthCacheApi";
 import { expenseBackendApi } from "../services/ExpenseBackendApi";
-import TrackedPromise from "../../utils/TrackPromise";
 
 /** contains backend, cache interaction for operation related to month based transactions. */
 class MonthExpenseRepository {
@@ -32,20 +32,39 @@ class MonthExpenseRepository {
    * note: first it try to load from in-memory cache.
    */
   async fetchMonthData(monthYear: string) {
+    const loadResult = this._loadStore(monthYear);
+
+    if(loadResult =="loadedFromInMemoryCache") return;
+
+    await this._savePendingAndSyncWithNewChanges({
+      monthYear, 
+      isLoadedFromCache: loadResult == "loadedFromCache"
+    });
+  }
+
+
+  /** Returns where the data was loaded from, or whether it wasn't loaded. */
+  private _loadStore(monthYear: string): "loadedFromInMemoryCache" | "loadedFromCache" | "notLoaded" {
     const cachedMonthData = inMemoryCache.getCache<MonthData>(
       InMemoryCacheCategory.PersonMonthlyData,
       monthYear
     );
     if (cachedMonthData) {
       useExpenseStore.getState().setMonthData(monthYear, cachedMonthData);
-      return;
+      return "loadedFromInMemoryCache";
     }
 
     const isMonthCached = monthCacheApi.isMonthCached();
     if(isMonthCached) {
       this.loadStoreWithCache();
+      return "loadedFromCache";
     }
 
+    return "notLoaded";
+  }
+  
+
+  private async _savePendingAndSyncWithNewChanges({ monthYear, isLoadedFromCache }: { monthYear: string, isLoadedFromCache: boolean }): Promise<void> {
     useExpenseStore.getState().setSyncState("syncing");
 
     const patch = patchProcessing.getPatchAndDeleteFromStorage();
@@ -58,7 +77,7 @@ class MonthExpenseRepository {
     /** 
      * only wait if store is not loaded with cached month data. 
      * waiting will make loading indicator to show until changes from server not applied. */
-    if(!isMonthCached) {
+    if(!isLoadedFromCache) {
       await promise;
       /// initialise prevState
       patchProcessing.setPrevState(useExpenseStore.getState().getMonthData())
@@ -87,13 +106,32 @@ class MonthExpenseRepository {
     const { patch, isMonthChanged, monthYear } = args;
 
     /// - if month data is not loaded, then clear previous month data
+    this._clearDataIfMonthChange(isMonthChanged);
+
+    /// - build person id & version array and monthlyNotes version id
+    const currentState: CurrentState = this._getCurrentState(isMonthChanged);
+
+    /// - update version for updated persons & monthlyNotes in patch, cache, useExpenseStore
+    this._updateVersion(patch); 
+
+    /// - apply patch to cache
+    monthCacheApi.applyChanges(patch);
+
+    /// - call _syncChanges to sync change with backend
+    await this._syncChanges({ diff: patch, currentState, monthYear });
+  }
+
+  /** If month data is not loaded, then clear previous month data. */
+  private _clearDataIfMonthChange(isMonthChanged: boolean) {
     if(isMonthChanged) {
       useExpenseStore.getState().clear();
       monthCacheApi.clear();
-      patchProcessing.prevState = undefined;
+      patchProcessing.clear();
     }
+  }
 
-    /// - build person id & version array and monthlyNotes version id
+  private _getCurrentState(isMonthChanged: boolean): CurrentState {
+
     const persons = useExpenseStore.getState().getMonthData().persons;
     const personVersionIds: VersionId[] = Object.keys(persons).map(
       (_id) => ({ _id, version: persons[_id].version })
@@ -102,13 +140,20 @@ class MonthExpenseRepository {
     const monthlyNotes: VersionId|undefined = notes?._id && notes.version 
       ? { _id: notes?._id, version: notes?.version }
       : undefined;
+    return {
+      personVersionIds: isMonthChanged ? [] : personVersionIds,
+      monthlyNotesVersionId: isMonthChanged  ? undefined : monthlyNotes,
+    };
+  }
 
-    /// - update version for updated persons & monthlyNotes in patch, cache, useExpenseStore
+  /** Update version for updated persons & monthlyNotes in patch, cache, useExpenseStore. */
+  private async _updateVersion(patch: MonthDiff) {
     patch.updated?.forEach((person) => {
-      const newVersion = ObjectId.getId();
-      person.version = newVersion;
+      // updating to new version
+      person.version = ObjectId.getId();
     });
     if(patch.monthlyNotes) {
+      // updating to new version
       patch.monthlyNotes.version = ObjectId.getId();
     }
     if (patchProcessing.prevState) {
@@ -138,20 +183,6 @@ class MonthExpenseRepository {
         }
       })
     });
-
-
-    /// - apply patch to cache
-    monthCacheApi.applyChanges(patch);
-
-    /// - call _syncChanges to sync change with backend
-    await this._syncChanges({
-      diff: patch,
-      currenState: {
-        personVersionIds: isMonthChanged ? [] : personVersionIds,
-        monthlyNotesVersionId: isMonthChanged  ? undefined : monthlyNotes,
-      },
-      monthYear,
-    });
   }
 
   /**
@@ -161,15 +192,15 @@ class MonthExpenseRepository {
    */
   private async _syncChanges(args: {
     diff: MonthDiff;
-    currenState: CurrentState;
+    currentState: CurrentState;
     monthYear?: string;
   }): Promise<void> {
-    const { diff, currenState } = args;
+    const { diff, currentState } = args;
     const monthYear = args?.monthYear ?? useExpenseStore.getState().monthYear;
 
     // 1. send current local
     const changes = await expenseBackendApi
-      .syncChanges(diff, monthYear, currenState)
+      .syncChanges(diff, monthYear, currentState)
       .then((result) => result.data!);
 
     // 2. apply server changes & conflicts

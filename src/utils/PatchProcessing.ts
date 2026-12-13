@@ -56,8 +56,7 @@ class PatchProcessing {
       return;
     }
 
-    const isPatchInProcess =
-      this.currentActionStatus && !this.currentActionStatus.getIsResolved();
+    const isPatchInProcess = this.currentActionStatus?.getIsResolved() === false;
 
     /// - If processing, store patch.
     if (isPatchInProcess) {
@@ -109,6 +108,10 @@ class PatchProcessing {
     } catch {
       console.log("invalid patch found in local storage");
     }
+  }
+
+  clear() {
+    this.prevState = undefined;
   }
 
   private _storePatch(patch: MonthDiff) {
