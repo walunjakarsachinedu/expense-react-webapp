@@ -1,0 +1,30 @@
+.home-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  column-gap: 0.5rem;
+  row-gap: 0.75rem;
+}
+
+.home-controls:not(.settings-open) {
+  margin-right: 0.42em;
+  margin-top: 0.58rem;
+  margin-bottom: 0.5rem;
+}
+
+.home-controls.settings-open {
+  padding: 0.5rem 0.35rem 0.5rem;
+  border: 1px solid var(--surface-border);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background-color: var(--surface-ground-light);
+}
+
+.home-settings-content {
+  margin-top: 0;
+}
+
+.home-settings-content .settings-panel {
+  border-top-left-radius: 0;
+}

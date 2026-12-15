@@ -29,6 +29,9 @@ const TxTag = memo(
     const tx = useExpenseStore((store) => store.persons[personId].txs[id]);
     const updateExpense = useExpenseStore((store) => store.updateExpense);
     const deleteExpense = useExpenseStore((store) => store.deleteExpense);
+    const rememberManuallyEnteredDate = useExpenseStore(
+      (store) => store.rememberManuallyEnteredDate
+    );
     const delayDebounceTimer = useExpenseStore(
       (store) => store.delayDebounceTimer
     );
@@ -211,9 +214,15 @@ const TxTag = memo(
                     keyboardOffset={10}
                     onKeyUp={(e) => {
                       const target = e.target as HTMLElement;
-                      performedAt.current = utils.parseNumber(
-                        target.textContent ?? ""
-                      );
+                      const enteredDay = utils.parseNumber(target.textContent ?? "");
+                      performedAt.current = enteredDay;
+                      if (
+                        enteredDay !== undefined &&
+                        enteredDay >= 1 &&
+                        enteredDay <= utils.getLastDayOfMonth(monthYear)
+                      ) {
+                        rememberManuallyEnteredDate(enteredDay);
+                      }
                       saveState();
                     }}
                   ></EditableElem>-{utils.getShortMonthName(monthYear)}

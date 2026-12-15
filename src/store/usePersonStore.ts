@@ -28,6 +28,8 @@ import Timer from "../utils/Timer";
 import utils from "../utils/utils";
 import { monthCacheApi } from "../api/cache/MonthCacheApi";
 import { mode } from "../config";
+import LocalStorageApi from "../api/services/LocalStorageApi";
+import { AppSettings } from "../types/AppSettings";
 
 export type ExpenseStore = {
   syncState: SyncStates;
@@ -38,6 +40,8 @@ export type ExpenseStore = {
   persons: Record<string, PersonData>;
   personIds: { id: string; type: TxType }[]; // for maintaining order
   monthlyNotes: MonthlyNotes;
+  settings: AppSettings;
+  lastManuallyEnteredDate?: number;
 
   conflicts?: ConflictPerson[];
   isConflictsFound: boolean;
@@ -51,6 +55,8 @@ export type ExpenseStore = {
   updateMonthlyNotes: (notes: string) => void;
 
   setMonthYear: (monthYear: string) => void;
+  updateSettings: (settings: Partial<AppSettings>) => void;
+  rememberManuallyEnteredDate: (day: number) => void;
   /** Use to apply changes from server to client. */
   applyChanges: (updateDiff: MonthDiff) => void;
   setMonthData: (monthYear: string, monthData: MonthData) => void;
@@ -86,6 +92,7 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
     if(!localStorage.getItem(Constants.monthStorageKey)) {
       localStorage.setItem(Constants.monthStorageKey, selectedMonth);
     }
+    const settings = LocalStorageApi.provider.getAppSettings();
 
     return {
       syncState: "none",
@@ -97,6 +104,8 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
       monthlyNotes: {
         notes: ""
       } as MonthlyNotes,
+      settings,
+      lastManuallyEnteredDate: undefined,
       filter: {},
 
       setSyncState: (state) => {
@@ -139,6 +148,9 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
 
         set((store) => {
           store.previousMonthYear = store.monthYear;
+          if (store.monthYear !== monthYear) {
+            store.lastManuallyEnteredDate = undefined;
+          }
           store.monthYear = monthYear;
           store.setSyncState("synced");
         });
@@ -146,6 +158,18 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
 
         // clearing cache if month is different
         if(!monthCacheApi.isMonthCached()) monthCacheApi.clear();
+      },
+      updateSettings: (updates) => {
+        set((store) => {
+          store.settings = { ...store.settings, ...updates };
+        });
+        LocalStorageApi.provider.storeAppSettings(get().settings);
+      },
+      rememberManuallyEnteredDate: (day) => {
+        if (!Number.isInteger(day) || day < 1 || day > 31) return;
+        set((store) => {
+          store.lastManuallyEnteredDate = day;
+        });
       },
       getMonthData: () => {
         return {
@@ -256,8 +280,20 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
           const length = Object.keys(store.persons[personId].txs).length;
           const id = ObjectId.getId();
           store.persons[personId].txs[id] = { _id: id, index: length };
-          if(store.monthYear == utils.formatToMonthYear(Date.now())) {
-            store.persons[personId].txs[id].performedAt = new Date().getDate();
+          const today = new Date();
+          const isCurrentMonth =
+            store.monthYear === utils.formatToMonthYear(today.getTime());
+          const lastDayOfSelectedMonth = utils.getLastDayOfMonth(store.monthYear);
+          const defaultDate =
+            store.settings.defaultDateMode === "currentDate"
+              ? Math.min(today.getDate(), lastDayOfSelectedMonth)
+              : store.settings.defaultDateMode === "lastSelectedDate"
+                ? store.lastManuallyEnteredDate
+                : store.settings.defaultDateMode === "dynamic" && isCurrentMonth
+                  ? today.getDate()
+                  : undefined;
+          if (defaultDate !== undefined) {
+            store.persons[personId].txs[id].performedAt = defaultDate;
           }
           store.persons[personId].txIds.push(id);
           store.filter.ignoreTxIds?.add(id);
@@ -338,7 +374,9 @@ const useExpenseStore = create<ExpenseStore>(
         "setConflicts",
         "setSyncState",
         "clear",
-        "updateFilter"
+        "updateFilter",
+        "updateSettings",
+        "rememberManuallyEnteredDate"
       ];
       if (ignoreActions.includes(action as keyof ExpenseStore)) return;
       // delayDebounceTimer action - delay the timer only if user is working
