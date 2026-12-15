@@ -1,4 +1,5 @@
 import { Button } from "primereact/button";
+import { Divider } from "primereact/divider";
 import { useState } from "react";
 import CenteredContent from "../components/common/CenteredContent";
 import DayRangeFilter from "../components/common/DayRangeFilter";
@@ -10,7 +11,7 @@ import ExpensePanel from "../components/Transaction/ExpensePanel";
 import TxSummary from "../components/Transaction/TxSummary";
 import useMonthExpense from "../hooks/useMonthExpense";
 import { TxType } from "../models/type";
-import "./HomePage.scss";
+import './HomePage.scss';
 
 const HomePage = () => {
   const { isLoading, error } = useMonthExpense();
@@ -23,52 +24,45 @@ const HomePage = () => {
   return (
     <>
       <CenteredContent>
-        <div
-          className={`flex flex-wrap justify-content-end align-items-center column-gap-2 row-gap-3 home-controls ${settingsExpanded && viewType === "month" ? "settings-open" : ""}`}
-        >
-          {viewType === "month" ? (
-            <>
+        <div className={`home-controls mb-2 ${settingsExpanded ? "settings-open" : ""}`}>
+          <div className="side-padding w-full flex flex-wrap justify-content-end align-items-center column-gap-2 row-gap-3">
+            {viewType == "month" && <>
               <Button
-                className="home-settings-toggle ml-2 mt-0 mr-2"
-                style={{padding: "6px 8px"}}
-                
-                aria-label={settingsExpanded ? "Collapse settings" : "Expand settings"}
-                aria-expanded={settingsExpanded}
-                title="Settings"
-                outlined
-                size="small"
-                onClick={() => setSettingsExpanded((expanded) => !expanded)}
-              >
-                <span className={`pi pi-cog mr-2`}></span>
-                <span className={`pi ${settingsExpanded ? "pi-angle-up" : "pi-angle-down"}`}></span>
-              </Button>
-              <DayRangeFilter />
-              <InlineSwitch
+                  className="home-settings-toggle ml-2 mt-0 mr-2"
+                  style={{padding: "6px 8px"}}
+                  
+                  aria-label={settingsExpanded ? "Collapse settings" : "Expand settings"}
+                  aria-expanded={settingsExpanded}
+                  title="Settings"
+                  outlined
+                  size="small"
+                  onClick={() => setSettingsExpanded((expanded) => !expanded)}
+                >
+                  <span className={`pi pi-cog mr-2`}></span>
+                  <span className={`pi ${settingsExpanded ? "pi-angle-up" : "pi-angle-down"}`}></span>
+                </Button>
+                <DayRangeFilter></DayRangeFilter>
+            </>}
+            <InlineSwitch 
                 values={[
                   { label: "View expense", key: "month" },
                   { label: "View notes", key: "notes" },
                 ]}
                 selectedValue={viewType}
                 onSelect={(value: string) => setViewType(value as "month" | "notes")}
-              />
-            </>
-          ) : (
-            <InlineSwitch
-              values={[
-                { label: "View expense", key: "month" },
-                { label: "View notes", key: "notes" },
-              ]}
-              selectedValue={viewType}
-              onSelect={(value: string) => setViewType(value as "month" | "notes")}
-            />
-          )}
-        </div>
-        {viewType === "month" && settingsExpanded && (
-          <div className="home-settings-content">
-            <SettingsPanel />
-            <br />
+                className="ml-2"
+            ></InlineSwitch>
           </div>
-        )}
+          
+          {viewType === "month" && settingsExpanded && (<>
+            <Divider className="mt-3 custom-divider"></Divider>
+            <div className="side-padding home-settings-content">
+              <SettingsPanel />
+              <br />
+            </div>
+          </>)}
+        </div>
+        {viewType === "month" && settingsExpanded && <br />}
       </CenteredContent>
       {
         viewType == 'month' 

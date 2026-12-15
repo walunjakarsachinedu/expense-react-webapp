@@ -56,7 +56,7 @@ export type ExpenseStore = {
 
   setMonthYear: (monthYear: string) => void;
   updateSettings: (settings: Partial<AppSettings>) => void;
-  rememberManuallyEnteredDate: (day: number) => void;
+  rememberManuallyEnteredDate: (day: number | undefined) => void;
   /** Use to apply changes from server to client. */
   applyChanges: (updateDiff: MonthDiff) => void;
   setMonthData: (monthYear: string, monthData: MonthData) => void;
@@ -166,7 +166,7 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
         LocalStorageApi.provider.storeAppSettings(get().settings);
       },
       rememberManuallyEnteredDate: (day) => {
-        if (!Number.isInteger(day) || day < 1 || day > 31) return;
+        if (day !== undefined && (!Number.isInteger(day) || day < 1 || day > 31)) return;
         set((store) => {
           store.lastManuallyEnteredDate = day;
         });

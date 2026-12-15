@@ -217,9 +217,8 @@ const TxTag = memo(
                       const enteredDay = utils.parseNumber(target.textContent ?? "");
                       performedAt.current = enteredDay;
                       if (
-                        enteredDay !== undefined &&
-                        enteredDay >= 1 &&
-                        enteredDay <= utils.getLastDayOfMonth(monthYear)
+                        enteredDay === undefined ||
+                        (enteredDay >= 1 && enteredDay <= utils.getLastDayOfMonth(monthYear))
                       ) {
                         rememberManuallyEnteredDate(enteredDay);
                       }

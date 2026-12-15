@@ -22,7 +22,7 @@ export default function SettingsPanel() {
 
   return (
     <section className="settings-panel" aria-label="Settings">
-      <div className="settings-panel__field">
+      <div className="setting-field">
         <label htmlFor="default-date-mode">Default date</label>
         <Dropdown
           inputId="default-date-mode"
@@ -35,7 +35,7 @@ export default function SettingsPanel() {
         />
       </div>
 
-      <div className="settings-panel__field">
+      <div className="setting-field">
         <label htmlFor="expense-view-mode">Set view type</label>
         <Dropdown
           inputId="expense-view-mode"
