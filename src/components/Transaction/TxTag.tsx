@@ -16,6 +16,7 @@ type Props = {
   makeReadOnly?: boolean;
   conflictMode?: boolean;
   alwaysShowAsDeleted?: boolean;
+  allowDateEditing?: boolean;
 };
 
 const TxTag = memo(
@@ -25,6 +26,7 @@ const TxTag = memo(
     makeReadOnly: readOnlyMode = false,
     conflictMode = false,
     alwaysShowAsDeleted = false,
+    allowDateEditing = true,
   }: Props) => {
     const tx = useExpenseStore((store) => store.persons[personId].txs[id]);
     const updateExpense = useExpenseStore((store) => store.updateExpense);
@@ -106,7 +108,7 @@ const TxTag = memo(
         onClick={() => {
           if(!readOnlyMode) {
             setIsEditing(true);
-            if(!isEditing) setShowExtraInfo(true);
+            if(!isEditing && allowDateEditing) setShowExtraInfo(true);
           }
         }}
         ref={(ref) => {elRef.current = ref;}}
@@ -179,10 +181,12 @@ const TxTag = memo(
             {editMode && <>
               <div 
               >
-                <span 
-                  className={`expand-btn pi ${showExtraInfo ? 'pi-angle-up' : "pi-angle-down"}` }
-                  onMouseDown={() => setShowExtraInfo(!showExtraInfo)}
-                ></span>
+                {allowDateEditing && (
+                  <span 
+                    className={`expand-btn pi ${showExtraInfo ? 'pi-angle-up' : "pi-angle-down"}` }
+                    onMouseDown={() => setShowExtraInfo(!showExtraInfo)}
+                  ></span>
+                )}
                 <span
                   className="remove-btn pi pi-times hover-grow"
                   onMouseDown={deleteTag}
@@ -198,7 +202,7 @@ const TxTag = memo(
                 style={{ transform: "scale(0.60)", transformOrigin: "center" }}
               />
             )}
-            {editMode && showExtraInfo && <>
+            {editMode && allowDateEditing && showExtraInfo && <>
               <div ref={extraInfoRef} className="extra-info">
                 <div>
                   <span className="text-color-secondary">Performed at: </span> 

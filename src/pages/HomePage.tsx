@@ -8,13 +8,16 @@ import ConflictResolutionDialog from "../components/ConflictResolutionDialog";
 import MonthlyNotes from "../components/MonthlyNotes";
 import SettingsPanel from "../components/SettingsPanel";
 import ExpensePanel from "../components/Transaction/ExpensePanel";
+import LinearExpensePanel from "../components/Transaction/LinearExpensePanel";
 import TxSummary from "../components/Transaction/TxSummary";
 import useMonthExpense from "../hooks/useMonthExpense";
 import { TxType } from "../models/type";
+import useExpenseStore from "../store/usePersonStore";
 import './HomePage.scss';
 
 const HomePage = () => {
   const { isLoading, error } = useMonthExpense();
+  const expenseViewMode = useExpenseStore((store) => store.settings.expenseViewMode);
   const [viewType, setViewType] = useState<"month"|"notes">("month");
   const [settingsExpanded, setSettingsExpanded] = useState(false);
 
@@ -69,9 +72,15 @@ const HomePage = () => {
           ? <>
             <TxSummary></TxSummary>
             <br />
-            <ExpensePanel type={TxType.Expense}></ExpensePanel>
-            <br />
-            <ExpensePanel type={TxType.Income}></ExpensePanel>
+            {expenseViewMode === "linear" ? (
+              <LinearExpensePanel />
+            ) : (
+              <>
+                <ExpensePanel type={TxType.Expense}></ExpensePanel>
+                <br />
+                <ExpensePanel type={TxType.Income}></ExpensePanel>
+              </>
+            )}
             <br />
             <ExpensePanel type={TxType.UpcomingExpense}></ExpensePanel>
             <br /> <br />

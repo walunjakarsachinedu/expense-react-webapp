@@ -5,10 +5,12 @@ import {
   inMemoryCache,
   InMemoryCacheCategory,
 } from "../api/cache/InMemoryCacheApi";
+import { monthCacheApi } from "../api/cache/MonthCacheApi";
 import { monthExpenseRepository } from "../api/repository/MonthExpenseRepository";
+import LocalStorageApi from "../api/services/LocalStorageApi";
+import { mode } from "../config";
 import applyMiddleware from "../middleware/core/applyMiddleware";
 import {
-  ChangedPersons,
   ConflictPerson,
   Filter,
   MonthData,
@@ -17,8 +19,9 @@ import {
   PersonData,
   SyncStates,
   Tx,
-  TxType,
+  TxType
 } from "../models/type";
+import { AppSettings } from "../types/AppSettings";
 import { Prettify } from "../types/Prettify";
 import Constants from "../utils/constants";
 import { ObjectId } from "../utils/objectid";
@@ -26,10 +29,7 @@ import { patchProcessing } from "../utils/PatchProcessing";
 import personUtils from "../utils/personUtils";
 import Timer from "../utils/Timer";
 import utils from "../utils/utils";
-import { monthCacheApi } from "../api/cache/MonthCacheApi";
-import { mode } from "../config";
-import LocalStorageApi from "../api/services/LocalStorageApi";
-import { AppSettings } from "../types/AppSettings";
+import { TimelineMap, timelineMapApi } from "../api/services/timelineMap";
 
 export type ExpenseStore = {
   syncState: SyncStates;
@@ -39,6 +39,7 @@ export type ExpenseStore = {
   previousMonthYear: string;
   persons: Record<string, PersonData>;
   personIds: { id: string; type: TxType }[]; // for maintaining order
+  timelineMap: TimelineMap;
   monthlyNotes: MonthlyNotes;
   settings: AppSettings;
   lastManuallyEnteredDate?: number;
@@ -69,6 +70,7 @@ export type ExpenseStore = {
 
   addExpense: (personId: string) => void;
   deleteExpense: (id: string, personId: string) => void;
+  moveExpense: (id: string, fromPersonId: string, toPersonId: string) => void;
   updateExpense: (
     id: string,
     personId: string,
@@ -100,6 +102,7 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
       previousMonthYear: selectedMonth,
       persons: {},
       personIds: [],
+      timelineMap: timelineMapApi.load(),
       isConflictsFound: false,
       monthlyNotes: {
         notes: ""
@@ -188,6 +191,7 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
             .sort((a, b) => a.index - b.index)
             .map((person) => ({ id: person._id, type: person.type }));
           if(monthlyNotes) store.monthlyNotes = monthlyNotes;
+          store.timelineMap[store.monthYear] = timelineMapApi.createMonthMap(store.persons);
 
           if(store.filter.filteredTxIds) {
             [
@@ -205,6 +209,7 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
 
           monthCacheApi.setCacheMonthYear(storeApi.getState().monthYear);
         });
+        timelineMapApi.persist(get().timelineMap);
       },
       setMonthData: (monthYear, monthData) => {
         set((store) => {
@@ -216,7 +221,9 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
             .sort((a, b) => a.index - b.index)
             .map((person) => ({ id: person._id, type: person.type }));
           store.monthlyNotes = monthData.monthlyNotes ?? ({notes: ""} as MonthlyNotes);
+          store.timelineMap[monthYear] = timelineMapApi.createMonthMap(store.persons);
         });
+        timelineMapApi.persist(get().timelineMap);
         monthCacheApi.cacheMonthData(monthYear, monthData);
         patchProcessing.setPrevState(storeApi.getState().getMonthData());
       },
@@ -238,6 +245,9 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
         }),
       deletePerson: (id) => {
         set((store) => {
+          Object.values(store.persons[id].txs).forEach((tx) => {
+            timelineMapApi.removeTag(store.timelineMap, store.monthYear, tx.performedAt, tx._id);
+          });
           // removing person
           delete store.persons[id];
           store.personIds = store.personIds.filter((person) => person.id != id);
@@ -248,6 +258,7 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
             }
           });
         });
+        timelineMapApi.persist(get().timelineMap);
       },
       updateName: (id, name) => {
         set((state) => {
@@ -295,32 +306,86 @@ const personStore: StateCreator<ExpenseStore, [], [["zustand/immer", never]]> =
           if (defaultDate !== undefined) {
             store.persons[personId].txs[id].performedAt = defaultDate;
           }
+          timelineMapApi.addTag(store.timelineMap, store.monthYear, defaultDate, id);
           store.persons[personId].txIds.push(id);
           store.filter.ignoreTxIds?.add(id);
         });
+        timelineMapApi.persist(get().timelineMap);
       },
       deleteExpense: (id, personId) => {
         set((store) => {
           const person = store.persons[personId];
+          const tx = person.txs[id];
+          if (tx) timelineMapApi.removeTag(store.timelineMap, store.monthYear, tx.performedAt, id);
           // removing tx
           delete person.txs[id];
           person.txIds = person.txIds.filter((txId) => txId != id);
           // syncing index from txIds with txs list
           person.txIds.forEach((id, index) => (person.txs[id].index = index));
         });
+        timelineMapApi.persist(get().timelineMap);
+      },
+      moveExpense: (id, fromPersonId, toPersonId) => {
+        set((store) => {
+          const sourcePerson = store.persons[fromPersonId];
+          const targetPerson = store.persons[toPersonId];
+          const tx = sourcePerson?.txs[id];
+          if (
+            !tx ||
+            !targetPerson ||
+            sourcePerson._id === targetPerson._id ||
+            targetPerson.type === TxType.UpcomingExpense
+          ) {
+            return;
+          }
+
+          delete sourcePerson.txs[id];
+          sourcePerson.txIds = sourcePerson.txIds.filter((txId) => txId !== id);
+          sourcePerson.txIds.forEach((txId, index) => {
+            sourcePerson.txs[txId].index = index;
+          });
+
+          targetPerson.txs[id] = {
+            ...tx,
+            index: targetPerson.txIds.length,
+          };
+          targetPerson.txIds.push(id);
+          store.filter.ignoreTxIds?.add(id);
+        });
       },
       updateExpense: (id: string, personId, updates) => {
+        const oldDay = get().persons[personId].txs[id]?.performedAt;
         set((store) => {
           store.persons[personId].txs[id] = {
             ...store.persons[personId].txs[id],
             ...updates,
           };
+          if (oldDay !== updates.performedAt) {
+            timelineMapApi.updateTag(
+              store.timelineMap,
+              store.monthYear,
+              oldDay,
+              updates.performedAt,
+              undefined,
+              id
+            );
+          }
           store.filter.ignoreTxIds?.add(id);
         });
+        if (oldDay !== updates.performedAt) timelineMapApi.persist(get().timelineMap);
       },
       updateExpenseIndex: (id, index, personId) => {
         set((store) => {
           const person = store.persons[personId];
+          const performedAt = person.txs[id]?.performedAt;
+          timelineMapApi.updateTag(
+            store.timelineMap,
+            store.monthYear,
+            performedAt,
+            performedAt,
+            index,
+            id
+          );
           // removing from old index
           person.txIds = person.txIds.filter((txId) => txId != id);
           // adding to new index

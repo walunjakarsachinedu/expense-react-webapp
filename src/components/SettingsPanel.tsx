@@ -43,7 +43,6 @@ export default function SettingsPanel() {
           options={viewModeOptions}
           optionLabel="label"
           optionValue="value"
-          disabled
           onChange={(event) => updateSettings({ expenseViewMode: event.value })}
           className="w-full"
         />

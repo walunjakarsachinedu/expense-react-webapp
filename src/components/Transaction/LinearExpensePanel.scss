@@ -1,0 +1,76 @@
+.linear-transactions {
+  padding: 0.25rem 1rem;
+}
+
+.linear-day {
+  min-width: 0;
+}
+
+.linear-day-date {
+  font-weight: 500;
+}
+
+.linear-tag-entry {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--surface-border);
+  border-radius: 6px;
+  background-color: var(--surface-ground);
+}
+
+.linear-tag-owner {
+  display: inline-flex;
+  align-self: stretch;
+  align-items: stretch;
+  padding: 0;
+  border: 0;
+  border-radius: 5px 0 0 5px;
+  cursor: pointer;
+  font: inherit;
+  background: transparent;
+}
+
+.linear-tag-owner:hover .linear-tag-type-icon,
+.linear-tag-owner:focus-visible .linear-tag-type-icon {
+  color: var(--text-color);
+}
+
+.linear-tag-type-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex: 0 0 1.3rem;
+  color: var(--gray-300);
+  background-color: #37415182;
+  border-radius: 5px 0 0 5px;
+  font-size: 0.75rem;
+}
+
+.linear-tag-person {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 8rem;
+  overflow: hidden;
+  padding: 0.2rem 0.4rem;
+  border-right: 1px solid var(--surface-border);
+  color: var(--text-color-secondary);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gray-300);
+  background-color: #37415182;
+  border-radius: 0;
+}
+
+.linear-tag-entry .TxTag > .p-tag.p-component {
+  border: 0 !important;
+  border-radius: 0 5px 5px 0 !important;
+}
+
+.linear-day .add-btn {
+  font-size: 10px;
+}

@@ -28,7 +28,14 @@ export const ContextMenuProvider = ({ children }: { children: ReactNode }) => {
         model={menuItems}
         ref={cm}
         breakpoint="767px"
-        style={{ background: "var(--context-menu-bg-color)", scale: "0.9", width: "150px" }}
+        style={{
+          background: "var(--context-menu-bg-color)",
+          scale: "0.9",
+          width: "min(18rem, calc(100vw - 1rem))",
+          maxHeight: "min(60vh, 24rem)",
+          overflowY: "auto",
+          overscrollBehavior: "contain",
+        }}
       />
     </CMContext.Provider>
   );
